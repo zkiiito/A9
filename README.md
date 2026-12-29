@@ -97,12 +97,59 @@ binds to `127.0.0.1` unless you pass `--bind 0.0.0.0`; keep it inside your own n
 `a9_camera.json` holds a device credential, so it is written `0600` and is
 gitignored. Keep it local.
 
+### Local Wi-Fi provisioning
+
+`a9_wifi_config.py` configures the camera's Wi-Fi over the local PPRPC control
+connection. It works without the vendor app, a cloud account, or alternate
+firmware. Hardware testing was limited to a Linklemo HA10
+(`INNO-IPC-48N-V2.2`, firmware `3.00.37.03_241209`).
+
+The stock camera firmware may still try to reach the vendor's cloud services
+after joining Wi-Fi. For local-only operation, block the camera's internet
+access at the router while allowing your local client to reach it.
+
+| Action | Command | Behavior |
+|---|---|---|
+| `scan` | `2601` (`WifiAPGet`) | Show the scan entry count and any readable text from nearby access point entries. Verified on the HA10 above. |
+| `set` | `2602` (`WifiSet`) | Save the SSID and passphrase for a 2.4 GHz WPA/WPA2 network. Verified on the HA10 above. |
+| `get` | `2603` (`WifiGet`) | Show the stored SSID if the camera returns it in the documented format. The tested HA10 returned status zero with an empty response payload. Use your access point's connected-client list to verify which network the camera joined. |
+
+Complete [Setup](#setup), connect to the camera's access point or to a network
+where the camera is reachable, and use an existing saved camera configuration
+from [Quick start](#quick-start). Place `a9_camera.json` next to the script or
+supply `--config PATH`. The client connects to the
+IPv4 address in that file. Use `--ip CAMERA_IP` to require a specific matching
+address. Keep the configuration and local command output private.
+
+Stop other clients connected to the camera and allow about eight seconds for
+the camera to release the session. Leave the same gap between commands.
+
+```bash
+python3 a9_wifi_config.py scan
+python3 a9_wifi_config.py set
+# To query a camera at the address in its saved config:
+python3 a9_wifi_config.py get
+```
+
+`set` prompts for the SSID, asks for the passphrase twice with terminal echo
+disabled, and requires you to type `YES` before connecting. A status-zero
+acknowledgement means the camera accepted the request. The camera may drop
+its access point as it joins the target network, even if the acknowledgement
+never reaches the client. Check the router's DHCP leases and whether the
+camera's access point is still present before retrying an unconfirmed request.
+Once the camera joins, verify its new address and update the `ip` field in the
+saved configuration for that same camera before connecting again.
+
+The Wi-Fi command IDs and payload fields are based on the
+[Yeti47/cheap-shot protocol documentation](https://github.com/Yeti47/cheap-shot/blob/main/docs/protocol.md).
+
 ## Files
 
 | file | purpose |
 |---|---|
 | `a9_live_snapshot.py` | online: grab a JPEG; auto-discovers IP + credentials, or reads the config |
 | `a9_mjpeg_server.py` | online: live MJPEG + snapshot HTTP server (browser / Home Assistant) |
+| `a9_wifi_config.py` | online: local Wi-Fi scan, provisioning, and experimental SSID readback |
 | `a9_discover.py` | online: UDP discovery; decodes DID / IP / port / firmware / secret; writes the config |
 | `a9_proto.py` | shared PPRPC primitives (varint/protobuf, crypto, framing, pcap) used by all tools |
 | `a9_aes.py` | pure-Python AES-CBC (stdlib only, so the tools run with no pip / no internet) |
